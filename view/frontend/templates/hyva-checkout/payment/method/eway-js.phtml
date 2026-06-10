@@ -1,0 +1,240 @@
+<?php
+/**
+ * @author    Magebit <info@magebit.com>
+ * @copyright Copyright (c) Magebit, Ltd. (https://magebit.com)
+ * @license   MIT
+ */
+
+declare(strict_types=1);
+
+use Hyva\Theme\Model\ViewModelRegistry;
+use Hyva\Theme\ViewModel\HyvaCsp;
+use Magento\Framework\Escaper;
+use Magento\Framework\View\Element\Template;
+
+/** @var Template $block */
+/** @var Escaper $escaper */
+/** @var ViewModelRegistry $viewModels */
+/** @var HyvaCsp $hyvaCsp */
+?>
+<script>
+    function ewayCardForm() {
+        return {
+            cardNumber: '',
+            cardName: '',
+            expiryRaw: '',
+            expiryMonth: '',
+            expiryYear: '',
+            cvv: '',
+            errors: { number: '', expiry: '', cvv: '', name: '' },
+            messages: { number: '', expiry: '', cvv: '', name: '', generic: '' },
+            showCvvTooltip: false,
+            isProcessing: false,
+            accessCodeUrl: '',
+            formKey: '',
+            _cvvHideTimer: null,
+
+            init() {
+                const ds = this.$el.dataset;
+                this.accessCodeUrl = ds.accessCodeUrl || '';
+                this.formKey = ds.formKey || '';
+                this.messages = {
+                    number: ds.msgNumber || '',
+                    expiry: ds.msgExpiry || '',
+                    cvv: ds.msgCvv || '',
+                    name: ds.msgName || '',
+                    generic: ds.msgGeneric || '',
+                };
+                window.ewayCardFormInstance = this;
+            },
+
+            destroy() {
+                if (this._cvvHideTimer) {
+                    clearTimeout(this._cvvHideTimer);
+                    this._cvvHideTimer = null;
+                }
+                if (window.ewayCardFormInstance === this) {
+                    window.ewayCardFormInstance = null;
+                }
+            },
+
+            get numberFieldClass() {
+                return this.errors.number ? 'field field-error' : 'field';
+            },
+
+            get expiryFieldClass() {
+                return this.errors.expiry ? 'field field-error' : 'field';
+            },
+
+            get cvvFieldClass() {
+                return this.errors.cvv ? 'field field-error' : 'field';
+            },
+
+            get nameFieldClass() {
+                return this.errors.name ? 'field field-error' : 'field';
+            },
+
+            cvvTooltipShow() {
+                if (this._cvvHideTimer) {
+                    clearTimeout(this._cvvHideTimer);
+                    this._cvvHideTimer = null;
+                }
+                this.showCvvTooltip = true;
+            },
+
+            cvvTooltipHide() {
+                if (this._cvvHideTimer) {
+                    clearTimeout(this._cvvHideTimer);
+                }
+                this._cvvHideTimer = setTimeout(() => {
+                    this.showCvvTooltip = false;
+                    this._cvvHideTimer = null;
+                }, 150);
+            },
+
+            onCardInput(e) {
+                const digits = e.target.value.replace(/\D/g, '').slice(0, 19);
+                this.cardNumber = digits.replace(/(.{4})/g, '$1 ').trim();
+                this.errors.number = '';
+            },
+
+            onExpiryInput(e) {
+                const digits = e.target.value.replace(/\D/g, '').slice(0, 4);
+                this.expiryRaw = digits.length > 2 ? digits.slice(0, 2) + '/' + digits.slice(2) : digits;
+                this.expiryMonth = digits.slice(0, 2);
+                this.expiryYear = digits.slice(2);
+                this.errors.expiry = '';
+            },
+
+            onCvvInput(e) {
+                this.cvv = e.target.value.replace(/\D/g, '').slice(0, 4);
+                this.errors.cvv = '';
+            },
+
+            onNameInput(e) {
+                this.cardName = e.target.value;
+                this.errors.name = '';
+            },
+
+            toggleCvvTooltip() {
+                if (this._cvvHideTimer) {
+                    clearTimeout(this._cvvHideTimer);
+                    this._cvvHideTimer = null;
+                }
+                this.showCvvTooltip = !this.showCvvTooltip;
+            },
+
+            luhn(digits) {
+                let sum = 0;
+                let shouldDouble = false;
+                for (let i = digits.length - 1; i >= 0; i--) {
+                    let value = parseInt(digits.charAt(i), 10);
+                    if (shouldDouble) {
+                        value *= 2;
+                        if (value > 9) value -= 9;
+                    }
+                    sum += value;
+                    shouldDouble = !shouldDouble;
+                }
+                return sum > 0 && sum % 10 === 0;
+            },
+
+            validateExpiry() {
+                const month = parseInt(this.expiryMonth, 10);
+                const year = parseInt(this.expiryYear, 10);
+                if (!month || !year || month < 1 || month > 12) return false;
+                const fullYear = 2000 + year;
+                const now = new Date();
+                const expiry = new Date(fullYear, month, 0);
+                return expiry >= new Date(now.getFullYear(), now.getMonth(), 1);
+            },
+
+            validateAll() {
+                const num = this.cardNumber.replace(/\s/g, '');
+                this.errors.number = (num.length < 13 || num.length > 19 || !this.luhn(num))
+                    ? this.messages.number
+                    : '';
+                this.errors.expiry = this.validateExpiry() ? '' : this.messages.expiry;
+                this.errors.cvv = (this.cvv.length === 3 || this.cvv.length === 4) ? '' : this.messages.cvv;
+                this.errors.name = this.cardName.trim().length > 0 ? '' : this.messages.name;
+                return Object.values(this.errors).every(v => v === '');
+            },
+
+            async placeOrder({ fallback }) {
+                if (this.isProcessing) return;
+                if (!this.validateAll()) return;
+                this.isProcessing = true;
+                try {
+                    await fallback();
+                    window.dispatchEvent(new Event('magewire:loader:start'));
+                    const res = await fetch(this.accessCodeUrl, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/x-www-form-urlencoded',
+                            'X-Requested-With': 'XMLHttpRequest'
+                        },
+                        body: 'form_key=' + encodeURIComponent(this.formKey)
+                    });
+                    const json = await res.json().catch(() => ({}));
+                    if (!res.ok || !json.formActionUrl || !json.accessCode) {
+                        throw new Error(json.error || this.messages.generic);
+                    }
+                    const form = document.createElement('form');
+                    form.method = 'POST';
+                    form.action = json.formActionUrl;
+                    const append = (name, value) => {
+                        const input = document.createElement('input');
+                        input.type = 'hidden';
+                        input.name = name;
+                        input.value = value;
+                        form.appendChild(input);
+                    };
+                    append(json.fieldNames.accessCode, json.accessCode);
+                    append(json.fieldNames.name, this.cardName.trim());
+                    append(json.fieldNames.number, this.cardNumber.replace(/\s/g, ''));
+                    append(json.fieldNames.expiryMonth, this.expiryMonth);
+                    append(json.fieldNames.expiryYear, this.expiryYear);
+                    append(json.fieldNames.cvn, this.cvv);
+                    document.body.appendChild(form);
+                    form.submit();
+                } catch (e) {
+                    this.isProcessing = false;
+                    window.dispatchEvent(new Event('magewire:loader:done'));
+                    if (window.hyvaCheckout?.message?.alert) {
+                        window.hyvaCheckout.message.alert(e.message);
+                    } else if (typeof window.dispatchMessages === 'function') {
+                        window.dispatchMessages([{ type: 'error', text: e.message }], 5000);
+                    }
+                }
+            }
+        };
+    }
+
+    window.addEventListener('alpine:init', () => Alpine.data('ewayCardForm', ewayCardForm), { once: true });
+</script>
+<?php $hyvaCsp->registerInlineScript() ?>
+
+<script>
+    (() => {
+        hyvaCheckout.api.after(() => {
+            hyvaCheckout.payment.registerMethod({
+                code: 'magebit_eway',
+                method: {
+                    validate: async () => {
+                        return window.ewayCardFormInstance
+                            ? window.ewayCardFormInstance.validateAll()
+                            : false;
+                    },
+                    placeOrder: async ({ fallback }) => {
+                        if (!window.ewayCardFormInstance) {
+                            await fallback();
+                            return;
+                        }
+                        return window.ewayCardFormInstance.placeOrder({ fallback });
+                    }
+                }
+            });
+        });
+    })();
+</script>
+<?php $hyvaCsp->registerInlineScript() ?>

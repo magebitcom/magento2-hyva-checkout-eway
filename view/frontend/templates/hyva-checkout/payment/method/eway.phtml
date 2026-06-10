@@ -1,0 +1,136 @@
+<?php
+/**
+ * @author    Magebit <info@magebit.com>
+ * @copyright Copyright (c) Magebit, Ltd. (https://magebit.com)
+ * @license   MIT
+ */
+
+declare(strict_types=1);
+
+use Hyva\Theme\Model\ViewModelRegistry;
+use Hyva\Theme\ViewModel\SvgIcons;
+use Magebit\EwayPayment\ViewModel\CardForm;
+use Magento\Framework\Escaper;
+use Magento\Framework\View\Element\Template;
+
+/** @var Template $block */
+/** @var Escaper $escaper */
+/** @var ViewModelRegistry $viewModels */
+
+/** @var CardForm $cardForm */
+$cardForm = $viewModels->require(CardForm::class);
+/** @var SvgIcons $svgIcons */
+$svgIcons = $viewModels->require(SvgIcons::class);
+?>
+<fieldset
+    x-data="ewayCardForm"
+    data-access-code-url="<?= $escaper->escapeHtmlAttr($cardForm->getAccessCodeUrl()) ?>"
+    data-form-key="<?= $escaper->escapeHtmlAttr($cardForm->getFormKey()) ?>"
+    data-msg-number="<?= $escaper->escapeHtmlAttr(__('Please enter a valid credit card number.')) ?>"
+    data-msg-expiry="<?= $escaper->escapeHtmlAttr(__('Please check your expiry date.')) ?>"
+    data-msg-cvv="<?= $escaper->escapeHtmlAttr(__('Please check your security code.')) ?>"
+    data-msg-name="<?= $escaper->escapeHtmlAttr(__('Please enter the name on the card.')) ?>"
+    data-msg-generic="<?= $escaper->escapeHtmlAttr(__('Could not start payment. Please try again.')) ?>"
+    class="space-y-3 p-4"
+>
+    <div :class="numberFieldClass">
+        <div class="control relative">
+            <input
+                type="tel"
+                inputmode="numeric"
+                autocomplete="cc-number"
+                :value="cardNumber"
+                @input="onCardInput"
+                placeholder="<?= $escaper->escapeHtmlAttr(__('Card number')) ?>"
+                class="form-input w-full pr-12"
+                aria-label="<?= $escaper->escapeHtmlAttr(__('Card number')) ?>"
+            />
+            <span class="pointer-events-none absolute top-3 right-3">
+                <?= /* @noEscape */ $svgIcons->renderHtml('lock-closed', '!fill-none', 20, 20, ['aria-hidden' => 'true']) ?>
+            </span>
+        </div>
+        <ul class="messages text-2xs" role="list" aria-live="polite" x-show="errors.number" x-cloak>
+            <li x-text="errors.number"></li>
+        </ul>
+    </div>
+
+    <div class="grid grid-cols-2 gap-3">
+        <div :class="expiryFieldClass">
+            <div class="control">
+                <input
+                    type="tel"
+                    inputmode="numeric"
+                    autocomplete="cc-exp"
+                    maxlength="5"
+                    :value="expiryRaw"
+                    @input="onExpiryInput"
+                    placeholder="<?= $escaper->escapeHtmlAttr(__('Expiration date (MM / YY)')) ?>"
+                    class="form-input w-full"
+                    aria-label="<?= $escaper->escapeHtmlAttr(__('Expiration date')) ?>"
+                />
+            </div>
+            <ul class="messages text-2xs" role="list" aria-live="polite" x-show="errors.expiry" x-cloak>
+                <li x-text="errors.expiry"></li>
+            </ul>
+        </div>
+        <div class="relative">
+            <div :class="cvvFieldClass">
+                <div class="control">
+                    <input
+                        type="tel"
+                        inputmode="numeric"
+                        autocomplete="cc-csc"
+                        maxlength="4"
+                        :value="cvv"
+                        @input="onCvvInput"
+                        placeholder="<?= $escaper->escapeHtmlAttr(__('Security code')) ?>"
+                        class="form-input w-full pr-10"
+                        aria-label="<?= $escaper->escapeHtmlAttr(__('Security code')) ?>"
+                    />
+                    <div class="absolute top-3 right-3 h-5"
+                         @mouseenter="cvvTooltipShow"
+                         @mouseleave="cvvTooltipHide"
+                    >
+                        <button type="button"
+                                @click="toggleCvvTooltip"
+                                @focus="cvvTooltipShow"
+                                @blur="cvvTooltipHide"
+                                aria-label="<?= $escaper->escapeHtmlAttr(__('What is the security code?')) ?>"
+                        >
+                            <?= /* @noEscape */ $svgIcons->questionMarkCircleHtml('text-secondary', 20, 20, ['aria-hidden' => 'true']) ?>
+                        </button>
+                        <div x-cloak
+                             x-show="showCvvTooltip"
+                             @mouseenter="cvvTooltipShow"
+                             @mouseleave="cvvTooltipHide"
+                             class="absolute z-10 right-0 top-full w-64 rounded border border-gray-200 bg-white p-3 text-sm text-gray-700 shadow"
+                             role="tooltip"
+                        >
+                            <?= $escaper->escapeHtml(__('3 digits on the back of your card. AMEX: 4 digits on the front.')) ?>
+                        </div>
+                    </div>
+                </div>
+                <ul class="messages text-2xs" role="list" aria-live="polite" x-show="errors.cvv" x-cloak>
+                    <li x-text="errors.cvv"></li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <div :class="nameFieldClass">
+        <div class="control">
+            <input
+                type="text"
+                autocomplete="cc-name"
+                :value="cardName"
+                @input="onNameInput"
+                placeholder="<?= $escaper->escapeHtmlAttr(__('Name on card')) ?>"
+                class="form-input w-full"
+                aria-label="<?= $escaper->escapeHtmlAttr(__('Name on card')) ?>"
+            />
+        </div>
+        <ul class="messages text-2xs" role="list" aria-live="polite" x-show="errors.name" x-cloak>
+            <li x-text="errors.name"></li>
+        </ul>
+    </div>
+</fieldset>

@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * @author Magebit <info@magebit.com>
+ * @copyright Copyright (c) Magebit, Ltd. (https://magebit.com)
+ * @license   MIT
+ */
+-->
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <body>
+        <referenceContainer name="hyva.checkout.api-v1.payment-methods">
+            <block name="magebit.eway.checkout.payment.js"
+                   template="Magebit_EwayPayment::hyva-checkout/payment/method/eway-js.phtml"/>
+        </referenceContainer>
+    </body>
+</page>
